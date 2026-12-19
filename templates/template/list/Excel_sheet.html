@@ -73,6 +73,128 @@
     .excel-sheet input:focus {
         background: #fff;
     }
+    .excel-sheet .excel-row-head,
+    .excel-sheet .excel-col-letter {
+        cursor: grab;
+        user-select: none;
+    }
+    .excel-sheet .excel-row-head:active,
+    .excel-sheet .excel-col-letter:active {
+        cursor: grabbing;
+    }
+    .excel-sheet tr.is-dragging td,
+    .excel-sheet tr.is-dragging th,
+    .excel-sheet th.is-dragging,
+    .excel-sheet td.is-col-dragging {
+        opacity: 0.4;
+    }
+    .excel-sheet tr.is-drop-target td,
+    .excel-sheet tr.is-drop-target th,
+    .excel-sheet th.is-drop-target,
+    .excel-sheet td.is-col-drop-target {
+        background: #fff1de;
+        box-shadow: inset 0 0 0 2px #ff8000;
+    }
+    .excel-sheet tr.is-just-moved td,
+    .excel-sheet tr.is-just-moved th,
+    .excel-sheet th.is-just-moved,
+    .excel-sheet td.is-just-moved {
+        animation: excel-move-flash 720ms ease;
+    }
+    .excel-sheet tr.is-animating,
+    .excel-sheet th.is-animating,
+    .excel-sheet td.is-animating {
+        position: relative;
+        z-index: 2;
+        transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes excel-move-flash {
+        0% { background: #ffd7a8; }
+        100% { background: inherit; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .excel-sheet tr.is-animating,
+        .excel-sheet th.is-animating,
+        .excel-sheet td.is-animating {
+            transition: none;
+        }
+        .excel-sheet tr.is-just-moved td,
+        .excel-sheet tr.is-just-moved th,
+        .excel-sheet th.is-just-moved,
+        .excel-sheet td.is-just-moved {
+            animation: none;
+            background: #fff1de;
+        }
+    }
+    .excel-toolbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.85rem 1rem;
+        background: rgba(255, 128, 0, 0.1);
+        border-bottom: 1px solid rgba(255, 128, 0, 0.2);
+    }
+    .excel-toolbar-main,
+    .excel-toolbar-end {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .excel-tool-group {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.4rem 0.3rem 0.55rem;
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+    }
+    .excel-tool-group-label {
+        font-size: 0.75rem;
+        font-weight: 700;
+        color: #6b7280;
+        padding: 0 0.2rem;
+        white-space: nowrap;
+    }
+    .excel-tool-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        min-height: 2.15rem;
+        padding: 0.35rem 0.7rem;
+        border: 1px solid transparent;
+        border-radius: 0.55rem;
+        background: #f8fafc;
+        color: #333;
+        font-weight: 600;
+        font-size: 0.85rem;
+        line-height: 1;
+        transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .excel-tool-btn:hover {
+        background: #fff8f0;
+        border-color: #ff8000;
+    }
+    .excel-tool-btn-danger:hover {
+        background: #fef2f2;
+        border-color: #f87171;
+        color: #b91c1c;
+    }
+    .excel-tool-btn-icon {
+        width: 2.15rem;
+        padding: 0;
+        color: #ff8000;
+    }
+    .excel-tool-sep {
+        width: 1px;
+        height: 1.4rem;
+        background: #e5e7eb;
+        margin: 0 0.1rem;
+    }
     .excel-col-picker {
         position: fixed;
         inset: 0;
@@ -112,31 +234,54 @@
             </div>
 
             <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden mb-4" style="direction: rtl;">
-                <div class="px-4 py-4 bg-primary/10 border-b border-primary/20 flex flex-wrap items-center gap-2">
-                    <button type="button" id="excel-add-row" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
-                        <i class="fas fa-plus ml-2 text-primary"></i>افزودن ردیف
-                    </button>
-                    <button type="button" id="excel-add-col" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
-                        <i class="fas fa-plus ml-2 text-primary"></i>افزودن ستون
-                    </button>
-                    <button type="button" id="excel-del-row" class="btn-hover bg-white border border-gray-200 hover:border-red-400 text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
-                        <i class="fas fa-minus ml-2 text-red-500"></i>حذف ردیف
-                    </button>
-                    <button type="button" id="excel-del-col" class="btn-hover bg-white border border-gray-200 hover:border-red-400 text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
-                        <i class="fas fa-minus ml-2 text-red-500"></i>حذف ستون
-                    </button>
-                    <button type="button" id="excel-reset" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
-                        <i class="fas fa-undo ml-2 text-primary"></i>بازنشانی
-                    </button>
-                    <div class="flex-1"></div>
-                    <a href="{{ watchlist_url }}" class="btn-hover bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg transition duration-300">
-                        بازگشت به لیست
-                    </a>
-                    <button type="button" id="excel-download" class="btn-hover bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-5 rounded-lg transition duration-300">
-                        <i class="fas fa-file-excel ml-2"></i>دانلود Excel
-                    </button>
+                <div class="excel-toolbar">
+                    <div class="excel-toolbar-main">
+                        <div class="excel-tool-group" role="group" aria-label="عملیات ردیف">
+                            <span class="excel-tool-group-label">ردیف</span>
+                            <button type="button" id="excel-add-row" class="excel-tool-btn" title="افزودن ردیف" aria-label="افزودن ردیف">
+                                <i class="fas fa-plus text-primary"></i>افزودن
+                            </button>
+                            <button type="button" id="excel-del-row" class="excel-tool-btn excel-tool-btn-danger" title="حذف ردیف" aria-label="حذف ردیف">
+                                <i class="fas fa-minus"></i>حذف
+                            </button>
+                            <span class="excel-tool-sep" aria-hidden="true"></span>
+                            <button type="button" id="excel-row-up" class="excel-tool-btn excel-tool-btn-icon" title="ردیف بالاتر" aria-label="ردیف بالاتر">
+                                <i class="fas fa-arrow-up"></i>
+                            </button>
+                            <button type="button" id="excel-row-down" class="excel-tool-btn excel-tool-btn-icon" title="ردیف پایین‌تر" aria-label="ردیف پایین‌تر">
+                                <i class="fas fa-arrow-down"></i>
+                            </button>
+                        </div>
+                        <div class="excel-tool-group" role="group" aria-label="عملیات ستون">
+                            <span class="excel-tool-group-label">ستون</span>
+                            <button type="button" id="excel-add-col" class="excel-tool-btn" title="افزودن ستون" aria-label="افزودن ستون">
+                                <i class="fas fa-plus text-primary"></i>افزودن
+                            </button>
+                            <button type="button" id="excel-del-col" class="excel-tool-btn excel-tool-btn-danger" title="حذف ستون" aria-label="حذف ستون">
+                                <i class="fas fa-minus"></i>حذف
+                            </button>
+                            <span class="excel-tool-sep" aria-hidden="true"></span>
+                            <button type="button" id="excel-col-right" class="excel-tool-btn excel-tool-btn-icon" title="ستون به راست" aria-label="ستون به راست">
+                                <i class="fas fa-arrow-right"></i>
+                            </button>
+                            <button type="button" id="excel-col-left" class="excel-tool-btn excel-tool-btn-icon" title="ستون به چپ" aria-label="ستون به چپ">
+                                <i class="fas fa-arrow-left"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="excel-toolbar-end">
+                        <button type="button" id="excel-reset" class="excel-tool-btn" title="بازنشانی">
+                            <i class="fas fa-undo text-primary"></i>بازنشانی
+                        </button>
+                        <a href="{{ watchlist_url }}" class="btn-hover bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg transition duration-300">
+                            بازگشت به لیست
+                        </a>
+                        <button type="button" id="excel-download" class="btn-hover bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-5 rounded-lg transition duration-300">
+                            <i class="fas fa-file-excel ml-2"></i>دانلود Excel
+                        </button>
+                    </div>
                 </div>
-                <p class="px-4 py-2 text-sm text-gray-500">سلول را انتخاب کنید و متن را ویرایش کنید. عنوان ستون‌ها هم قابل تغییر است.</p>
+                <p class="px-4 py-2 text-sm text-gray-500">سلول را انتخاب و ویرایش کنید. برای جابه‌جایی، شماره ردیف یا حرف ستون را بکشید.</p>
             </div>
 
             <div class="excel-sheet-wrap">
@@ -154,11 +299,12 @@
                 <h2 id="excel-col-picker-title" class="text-lg font-bold text-dark">افزودن ستون</h2>
                 <p class="text-sm text-gray-600 mt-1">یکی از فیلدهای موجود را انتخاب کنید تا مقدار همان بیلبورد در ستون جدید قرار بگیرد.</p>
             </div>
-            <div id="excel-col-picker-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-auto"></div>
-            <div class="px-4 py-3 border-t border-gray-200 flex flex-wrap gap-2 justify-between">
-                <button type="button" id="excel-col-picker-blank" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+            <div id="excel-col-picker-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-auto">
+                <button type="button" id="excel-col-picker-blank" class="btn-hover col-span-full w-full bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
                     ستون خالی
                 </button>
+            </div>
+            <div class="px-4 py-3 border-t border-gray-200 flex flex-wrap gap-2 justify-end">
                 <button type="button" id="excel-col-picker-cancel" class="btn-hover bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg transition duration-300">
                     انصراف
                 </button>

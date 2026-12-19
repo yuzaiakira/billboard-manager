@@ -150,6 +150,22 @@ class ExcelEditorViewTests(TestCase):
         self.assertTrue(any(field['key'] == 'price' for field in sheet['availableFields']))
         self.assertEqual(sheet['sourceRows'][0]['values']['price'], '2500')
         self.assertContains(response, 'excel-col-picker')
+        self.assertContains(response, 'id="excel-col-picker-list"')
+        self.assertContains(response, 'id="excel-col-picker-blank"')
+        self.assertContains(response, 'ستون خالی')
+        self.assertRegex(
+            response.content.decode('utf-8'),
+            r'id="excel-col-picker-list"[\s\S]*id="excel-col-picker-blank"[\s\S]*ستون خالی[\s\S]*id="excel-col-picker-cancel"',
+        )
+        self.assertContains(response, 'excel-tool-group')
+        self.assertContains(response, 'عملیات ردیف')
+        self.assertContains(response, 'عملیات ستون')
+        self.assertContains(response, 'id="excel-row-up"')
+        self.assertContains(response, 'id="excel-col-right"')
+        self.assertContains(response, 'ردیف بالاتر')
+        self.assertContains(response, 'ستون به راست')
+        self.assertContains(response, 'excel-move-flash')
+        self.assertContains(response, 'شماره ردیف یا حرف ستون را بکشید')
 
     def test_editor_empty_list(self):
         ListsModel.objects.filter(user=self.user).delete()

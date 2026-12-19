@@ -53,6 +53,7 @@
         var columnKeys = originalKeys.slice();
         var rowIds = originalRowIds.slice();
         var selected = { row: 0, col: 0, header: false };
+        var dragSession = { kind: '', index: -1 };
         var storageKey = 'watchlist-excel-draft:' + data.userId + ':' + data.columnKey;
         var picker = document.getElementById('excel-col-picker');
         var pickerList = document.getElementById('excel-col-picker-list');
@@ -134,6 +135,248 @@
             if (cell) cell.classList.add('is-selected');
         }
 
+        function moveItem(list, fromIndex, toIndex) {
+            if (fromIndex === toIndex) return;
+            if (fromIndex < 0 || toIndex < 0 || fromIndex >= list.length || toIndex >= list.length) return;
+            var item = list.splice(fromIndex, 1)[0];
+            list.splice(toIndex, 0, item);
+        }
+
+        function prefersReducedMotion() {
+            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        }
+
+        function clearDropTargets() {
+            var targets = document.querySelectorAll(
+                '#excel-sheet-table .is-drop-target, #excel-sheet-table .is-dragging, #excel-sheet-table .is-col-drop-target, #excel-sheet-table .is-col-dragging'
+            );
+            for (var i = 0; i < targets.length; i += 1) {
+                targets[i].classList.remove('is-drop-target');
+                targets[i].classList.remove('is-dragging');
+                targets[i].classList.remove('is-col-drop-target');
+                targets[i].classList.remove('is-col-dragging');
+            }
+        }
+
+        function sourceIndexAfterMove(newIndex, fromIndex, toIndex) {
+            if (newIndex === toIndex) return fromIndex;
+            if (fromIndex < toIndex && newIndex >= fromIndex && newIndex < toIndex) return newIndex + 1;
+            if (fromIndex > toIndex && newIndex > toIndex && newIndex <= fromIndex) return newIndex - 1;
+            return newIndex;
+        }
+
+        function captureRowRects() {
+            return Array.prototype.map.call(tableBody.querySelectorAll('tr'), function (tr) {
+                return tr.getBoundingClientRect();
+            });
+        }
+
+        function captureColumnRects() {
+            return Array.prototype.map.call(tableHead.querySelectorAll('th[data-header-col]'), function (th) {
+                return th.getBoundingClientRect();
+            });
+        }
+
+        function columnNodes(colIndex) {
+            return document.querySelectorAll(
+                '#excel-sheet-table [data-header-col="' + colIndex + '"], #excel-sheet-table [data-col="' + colIndex + '"]'
+            );
+        }
+
+        function clearMoveAnimation(nodes) {
+            for (var i = 0; i < nodes.length; i += 1) {
+                nodes[i].classList.remove('is-animating');
+                nodes[i].classList.remove('is-just-moved');
+                nodes[i].style.transform = '';
+                nodes[i].style.transition = '';
+            }
+        }
+
+        function animateRowMove(beforeRects, fromIndex, toIndex) {
+            var rows = tableBody.querySelectorAll('tr');
+            if (!rows.length || beforeRects.length !== rows.length) return;
+            clearMoveAnimation(rows);
+            if (rows[toIndex]) rows[toIndex].classList.add('is-just-moved');
+            if (prefersReducedMotion()) return;
+
+            for (var n = 0; n < rows.length; n += 1) {
+                var oldIndex = sourceIndexAfterMove(n, fromIndex, toIndex);
+                var dy = beforeRects[oldIndex].top - rows[n].getBoundingClientRect().top;
+                if (Math.abs(dy) < 0.5) continue;
+                rows[n].classList.add('is-animating');
+                rows[n].style.transition = 'none';
+                rows[n].style.transform = 'translateY(' + dy + 'px)';
+            }
+            tableBody.offsetHeight;
+            window.requestAnimationFrame(function () {
+                for (var n = 0; n < rows.length; n += 1) {
+                    rows[n].style.transition = '';
+                    rows[n].style.transform = '';
+                }
+            });
+            window.setTimeout(function () {
+                clearMoveAnimation(rows);
+            }, 740);
+        }
+
+        function animateColumnMove(beforeRects, fromIndex, toIndex) {
+            var headers = tableHead.querySelectorAll('th[data-header-col]');
+            if (!headers.length || beforeRects.length !== headers.length) return;
+            var allNodes = document.querySelectorAll('#excel-sheet-table th, #excel-sheet-table td');
+            clearMoveAnimation(allNodes);
+            var moved = columnNodes(toIndex);
+            for (var m = 0; m < moved.length; m += 1) moved[m].classList.add('is-just-moved');
+            if (prefersReducedMotion()) return;
+
+            for (var n = 0; n < headers.length; n += 1) {
+                var oldIndex = sourceIndexAfterMove(n, fromIndex, toIndex);
+                var dx = beforeRects[oldIndex].left - headers[n].getBoundingClientRect().left;
+                if (Math.abs(dx) < 0.5) continue;
+                var nodes = columnNodes(n);
+                for (var i = 0; i < nodes.length; i += 1) {
+                    nodes[i].classList.add('is-animating');
+                    nodes[i].style.transition = 'none';
+                    nodes[i].style.transform = 'translateX(' + dx + 'px)';
+                }
+            }
+            tableHead.offsetHeight;
+            window.requestAnimationFrame(function () {
+                for (var n = 0; n < headers.length; n += 1) {
+                    var nodes = columnNodes(n);
+                    for (var i = 0; i < nodes.length; i += 1) {
+                        nodes[i].style.transition = '';
+                        nodes[i].style.transform = '';
+                    }
+                }
+            });
+            window.setTimeout(function () {
+                clearMoveAnimation(allNodes);
+            }, 740);
+        }
+
+        function highlightColumn(colIndex, className) {
+            var nodes = columnNodes(colIndex);
+            for (var i = 0; i < nodes.length; i += 1) {
+                nodes[i].classList.add(className);
+            }
+        }
+
+        function moveRow(fromIndex, toIndex) {
+            if (!state.rows.length) return;
+            if (fromIndex === toIndex) return;
+            if (fromIndex < 0 || toIndex < 0 || fromIndex >= state.rows.length || toIndex >= state.rows.length) return;
+            var beforeRects = captureRowRects();
+            moveItem(state.rows, fromIndex, toIndex);
+            moveItem(rowIds, fromIndex, toIndex);
+            selected = { row: toIndex, col: selected.col, header: false };
+            persistDraft();
+            render();
+            animateRowMove(beforeRects, fromIndex, toIndex);
+        }
+
+        function moveColumn(fromIndex, toIndex) {
+            if (fromIndex === toIndex) return;
+            if (fromIndex < 0 || toIndex < 0 || fromIndex >= state.headers.length || toIndex >= state.headers.length) return;
+            var beforeRects = captureColumnRects();
+            moveItem(state.headers, fromIndex, toIndex);
+            moveItem(columnKeys, fromIndex, toIndex);
+            state.rows.forEach(function (row) {
+                moveItem(row, fromIndex, toIndex);
+            });
+            selected = { row: selected.row, col: toIndex, header: true };
+            persistDraft();
+            render();
+            animateColumnMove(beforeRects, fromIndex, toIndex);
+        }
+
+        function moveSelectedRow(delta) {
+            if (!state.rows.length) return;
+            moveRow(selected.row, selected.row + delta);
+        }
+
+        function moveSelectedColumn(delta) {
+            moveColumn(selected.col, selected.col + delta);
+        }
+
+        function bindRowDrag(rowHead, tr, rowIndex) {
+            rowHead.draggable = true;
+            rowHead.title = 'برای جابه‌جایی ردیف بکشید';
+            rowHead.setAttribute('aria-label', 'ردیف ' + (rowIndex + 1) + '، برای جابه‌جایی بکشید');
+            rowHead.addEventListener('click', function () {
+                selected = { row: rowIndex, col: selected.col < 0 ? 0 : selected.col, header: false };
+                markSelected();
+            });
+            rowHead.addEventListener('dragstart', function (event) {
+                event.dataTransfer.setData('text/plain', 'row:' + rowIndex);
+                event.dataTransfer.effectAllowed = 'move';
+                dragSession = { kind: 'row', index: rowIndex };
+                tr.classList.add('is-dragging');
+                selected = { row: rowIndex, col: selected.col, header: false };
+            });
+            rowHead.addEventListener('dragend', function () {
+                dragSession = { kind: '', index: -1 };
+                clearDropTargets();
+            });
+            tr.addEventListener('dragover', function (event) {
+                if (dragSession.kind !== 'row') return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                clearDropTargets();
+                var source = tableBody.querySelectorAll('tr')[dragSession.index];
+                if (source) source.classList.add('is-dragging');
+                if (dragSession.index !== rowIndex) tr.classList.add('is-drop-target');
+            });
+            tr.addEventListener('drop', function (event) {
+                event.preventDefault();
+                var payload = event.dataTransfer.getData('text/plain') || '';
+                dragSession = { kind: '', index: -1 };
+                clearDropTargets();
+                if (payload.indexOf('row:') !== 0) return;
+                moveRow(parseInt(payload.slice(4), 10), rowIndex);
+            });
+        }
+
+        function bindColumnDrag(letter, headerCell, colIndex) {
+            letter.draggable = true;
+            letter.title = 'برای جابه‌جایی ستون بکشید';
+            letter.setAttribute('aria-label', 'ستون ' + columnLetter(colIndex) + '، برای جابه‌جایی بکشید');
+            letter.addEventListener('click', function () {
+                selected = { row: selected.row, col: colIndex, header: true };
+                markSelected();
+            });
+            letter.addEventListener('dragstart', function (event) {
+                event.dataTransfer.setData('text/plain', 'col:' + colIndex);
+                event.dataTransfer.effectAllowed = 'move';
+                dragSession = { kind: 'col', index: colIndex };
+                highlightColumn(colIndex, 'is-col-dragging');
+                headerCell.classList.add('is-dragging');
+                selected = { row: selected.row, col: colIndex, header: true };
+            });
+            letter.addEventListener('dragend', function () {
+                dragSession = { kind: '', index: -1 };
+                clearDropTargets();
+            });
+            headerCell.addEventListener('dragover', function (event) {
+                if (dragSession.kind !== 'col') return;
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'move';
+                clearDropTargets();
+                highlightColumn(dragSession.index, 'is-col-dragging');
+                if (dragSession.index !== colIndex) {
+                    highlightColumn(colIndex, 'is-col-drop-target');
+                    headerCell.classList.add('is-drop-target');
+                }
+            });
+            headerCell.addEventListener('drop', function (event) {
+                event.preventDefault();
+                var payload = event.dataTransfer.getData('text/plain') || '';
+                dragSession = { kind: '', index: -1 };
+                clearDropTargets();
+                if (payload.indexOf('col:') !== 0) return;
+                moveColumn(parseInt(payload.slice(4), 10), colIndex);
+            });
+        }
+
         function bindCell(input, rowIndex, colIndex, isHeader) {
             input.addEventListener('focus', function () {
                 selected = { row: rowIndex, col: colIndex, header: isHeader };
@@ -170,6 +413,7 @@
                 input.value = header;
                 input.setAttribute('aria-label', 'عنوان ستون ' + columnLetter(colIndex));
                 bindCell(input, -1, colIndex, true);
+                bindColumnDrag(letter, th, colIndex);
                 th.appendChild(letter);
                 th.appendChild(input);
                 headRow.appendChild(th);
@@ -190,6 +434,7 @@
                     var rowHead = document.createElement('th');
                     rowHead.className = 'excel-row-head';
                     rowHead.textContent = String(rowIndex + 1);
+                    bindRowDrag(rowHead, tr, rowIndex);
                     tr.appendChild(rowHead);
                     state.headers.forEach(function (_header, colIndex) {
                         var td = document.createElement('td');
@@ -280,6 +525,7 @@
                 addBlankColumn();
                 return;
             }
+            var blankBtn = document.getElementById('excel-col-picker-blank');
             pickerList.innerHTML = '';
             var fields = unusedFields();
             if (!fields.length) {
@@ -299,6 +545,7 @@
                     pickerList.appendChild(btn);
                 });
             }
+            if (blankBtn) pickerList.appendChild(blankBtn);
             picker.classList.remove('hidden');
         }
 
@@ -408,10 +655,19 @@
         var delColBtn = document.getElementById('excel-del-col');
         var resetBtn = document.getElementById('excel-reset');
         var downloadBtn = document.getElementById('excel-download');
+        var rowUpBtn = document.getElementById('excel-row-up');
+        var rowDownBtn = document.getElementById('excel-row-down');
+        var colRightBtn = document.getElementById('excel-col-right');
+        var colLeftBtn = document.getElementById('excel-col-left');
         if (addRowBtn) addRowBtn.addEventListener('click', addRow);
         if (addColBtn) addColBtn.addEventListener('click', openColumnPicker);
         if (delRowBtn) delRowBtn.addEventListener('click', deleteRow);
         if (delColBtn) delColBtn.addEventListener('click', deleteColumn);
+        if (rowUpBtn) rowUpBtn.addEventListener('click', function () { moveSelectedRow(-1); });
+        if (rowDownBtn) rowDownBtn.addEventListener('click', function () { moveSelectedRow(1); });
+        // RTL sheet: visual right is the previous column index.
+        if (colRightBtn) colRightBtn.addEventListener('click', function () { moveSelectedColumn(-1); });
+        if (colLeftBtn) colLeftBtn.addEventListener('click', function () { moveSelectedColumn(1); });
         if (resetBtn) resetBtn.addEventListener('click', resetSheet);
         if (downloadBtn) downloadBtn.addEventListener('click', downloadSheet);
 
