@@ -48,14 +48,28 @@
 
         var original = cloneMatrix(data.headers, data.rows);
         var state = cloneMatrix(data.headers, data.rows);
+        var originalKeys = Array.isArray(data.columnKeys) ? data.columnKeys.slice() : [];
+        var originalRowIds = Array.isArray(data.rowIds) ? data.rowIds.slice() : [];
+        var columnKeys = originalKeys.slice();
+        var rowIds = originalRowIds.slice();
         var selected = { row: 0, col: 0, header: false };
         var storageKey = 'watchlist-excel-draft:' + data.userId + ':' + data.columnKey;
+        var picker = document.getElementById('excel-col-picker');
+        var pickerList = document.getElementById('excel-col-picker-list');
+        var sourceById = {};
+        (data.sourceRows || []).forEach(function (row) {
+            if (row && row.billboardId != null) {
+                sourceById[String(row.billboardId)] = row.values || {};
+            }
+        });
 
         function persistDraft() {
             try {
                 localStorage.setItem(storageKey, JSON.stringify({
                     headers: state.headers,
                     rows: state.rows,
+                    columnKeys: columnKeys,
+                    rowIds: rowIds,
                     style: !!data.style
                 }));
             } catch (e) {
@@ -73,10 +87,33 @@
                 }
                 if (!parsed.headers.length) return false;
                 state = cloneMatrix(parsed.headers, parsed.rows);
+                if (Array.isArray(parsed.columnKeys) && parsed.columnKeys.length === state.headers.length) {
+                    columnKeys = parsed.columnKeys.slice();
+                } else {
+                    columnKeys = inferColumnKeys(state.headers);
+                }
+                if (Array.isArray(parsed.rowIds) && parsed.rowIds.length === state.rows.length) {
+                    rowIds = parsed.rowIds.slice();
+                } else {
+                    rowIds = originalRowIds.slice(0, state.rows.length);
+                    while (rowIds.length < state.rows.length) rowIds.push(null);
+                }
                 return true;
             } catch (e) {
                 return false;
             }
+        }
+
+        function inferColumnKeys(headers) {
+            return (headers || []).map(function (header) {
+                var fields = data.availableFields || [];
+                for (var i = 0; i < fields.length; i += 1) {
+                    if (fields[i].header === header || fields[i].persian === header || fields[i].english === header) {
+                        return fields[i].key;
+                    }
+                }
+                return null;
+            });
         }
 
         function emptyRow() {
@@ -179,25 +216,90 @@
             }
             var insertAt = selected.header ? state.rows.length : Math.min(selected.row + 1, state.rows.length);
             state.rows.splice(insertAt, 0, emptyRow());
+            rowIds.splice(insertAt, 0, null);
             selected = { row: insertAt, col: selected.col, header: false };
             persistDraft();
             render();
         }
 
-        function addColumn() {
+        function closeColumnPicker() {
+            if (picker) picker.classList.add('hidden');
+        }
+
+        function unusedFields() {
+            var used = {};
+            columnKeys.forEach(function (key) {
+                if (key) used[key] = true;
+            });
+            return (data.availableFields || []).filter(function (field) {
+                return field && field.key && !used[field.key];
+            });
+        }
+
+        function insertColumn(title, key, values) {
             if (state.headers.length >= MAX_COLS) {
                 alert('حداکثر تعداد ستون مجاز است.');
                 return;
             }
             var insertAt = Math.min(selected.col + 1, state.headers.length);
-            var title = 'ستون ' + (state.headers.length + 1);
             state.headers.splice(insertAt, 0, title);
-            state.rows.forEach(function (row) {
-                row.splice(insertAt, 0, '');
+            columnKeys.splice(insertAt, 0, key || null);
+            state.rows.forEach(function (row, rowIndex) {
+                var value = '';
+                if (values && rowIds[rowIndex] != null) {
+                    var source = values[String(rowIds[rowIndex])];
+                    value = source == null ? '' : String(source);
+                }
+                row.splice(insertAt, 0, value);
             });
             selected = { row: selected.row, col: insertAt, header: true };
             persistDraft();
             render();
+        }
+
+        function addBlankColumn() {
+            insertColumn('ستون ' + (state.headers.length + 1), null, null);
+            closeColumnPicker();
+        }
+
+        function addFieldColumn(field) {
+            var values = {};
+            Object.keys(sourceById).forEach(function (billboardId) {
+                values[billboardId] = sourceById[billboardId][field.key];
+            });
+            insertColumn(field.header, field.key, values);
+            closeColumnPicker();
+        }
+
+        function openColumnPicker() {
+            if (state.headers.length >= MAX_COLS) {
+                alert('حداکثر تعداد ستون مجاز است.');
+                return;
+            }
+            if (!picker || !pickerList) {
+                addBlankColumn();
+                return;
+            }
+            pickerList.innerHTML = '';
+            var fields = unusedFields();
+            if (!fields.length) {
+                var empty = document.createElement('p');
+                empty.className = 'col-span-full text-sm text-gray-500 px-1 py-2';
+                empty.textContent = 'همه فیلدهای موجود در جدول هستند. می‌توانید ستون خالی اضافه کنید.';
+                pickerList.appendChild(empty);
+            } else {
+                fields.forEach(function (field) {
+                    var btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'btn-hover text-right bg-white border border-gray-200 hover:border-primary hover:bg-light text-dark font-medium py-2 px-3 rounded-lg transition duration-300';
+                    btn.textContent = field.header;
+                    btn.addEventListener('click', function () {
+                        addFieldColumn(field);
+                    });
+                    pickerList.appendChild(btn);
+                });
+            }
+            picker.classList.remove('hidden');
         }
 
         function deleteRow() {
@@ -205,6 +307,7 @@
             var index = selected.header ? 0 : selected.row;
             if (index < 0 || index >= state.rows.length) index = state.rows.length - 1;
             state.rows.splice(index, 1);
+            rowIds.splice(index, 1);
             selected.row = Math.max(0, Math.min(index, state.rows.length - 1));
             selected.header = false;
             persistDraft();
@@ -219,6 +322,7 @@
             var index = selected.col;
             if (index < 0 || index >= state.headers.length) index = state.headers.length - 1;
             state.headers.splice(index, 1);
+            columnKeys.splice(index, 1);
             state.rows.forEach(function (row) {
                 row.splice(index, 1);
             });
@@ -233,6 +337,8 @@
                 localStorage.removeItem(storageKey);
             } catch (e) {}
             state = cloneMatrix(original.headers, original.rows);
+            columnKeys = originalKeys.slice();
+            rowIds = originalRowIds.slice();
             selected = { row: 0, col: 0, header: false };
             if (banner) banner.classList.add('hidden');
             render();
@@ -287,6 +393,13 @@
 
         var restored = restoreDraft();
         if (restored && banner) banner.classList.remove('hidden');
+        if (columnKeys.length !== state.headers.length) {
+            columnKeys = inferColumnKeys(state.headers);
+        }
+        if (rowIds.length !== state.rows.length) {
+            rowIds = originalRowIds.slice(0, state.rows.length);
+            while (rowIds.length < state.rows.length) rowIds.push(null);
+        }
         render();
 
         var addRowBtn = document.getElementById('excel-add-row');
@@ -296,11 +409,24 @@
         var resetBtn = document.getElementById('excel-reset');
         var downloadBtn = document.getElementById('excel-download');
         if (addRowBtn) addRowBtn.addEventListener('click', addRow);
-        if (addColBtn) addColBtn.addEventListener('click', addColumn);
+        if (addColBtn) addColBtn.addEventListener('click', openColumnPicker);
         if (delRowBtn) delRowBtn.addEventListener('click', deleteRow);
         if (delColBtn) delColBtn.addEventListener('click', deleteColumn);
         if (resetBtn) resetBtn.addEventListener('click', resetSheet);
         if (downloadBtn) downloadBtn.addEventListener('click', downloadSheet);
+
+        var blankBtn = document.getElementById('excel-col-picker-blank');
+        var cancelBtn = document.getElementById('excel-col-picker-cancel');
+        if (blankBtn) blankBtn.addEventListener('click', addBlankColumn);
+        if (cancelBtn) cancelBtn.addEventListener('click', closeColumnPicker);
+        if (picker) {
+            picker.addEventListener('click', function (event) {
+                if (event.target === picker) closeColumnPicker();
+            });
+        }
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeColumnPicker();
+        });
     }
 
     if (document.readyState === 'loading') {

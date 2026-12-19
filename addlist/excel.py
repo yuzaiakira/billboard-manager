@@ -193,6 +193,35 @@ def _default_preview_columns(use_persian_headers=True):
     ]
 
 
+def excel_available_fields(use_persian_headers=True):
+    """Flat list of exportable fields the editor can insert as columns."""
+    fields = []
+    for group in excel_column_catalog():
+        for column in group['columns']:
+            fields.append({
+                'key': column['key'],
+                'header': column['persian'] if use_persian_headers else column['english'],
+                'persian': column['persian'],
+                'english': column['english'],
+            })
+    return fields
+
+
+def build_excel_source_rows(items):
+    """All exportable values for each watchlist item, used when inserting a field column."""
+    rows = []
+    for item in items:
+        billboard = item.billboard
+        rows.append({
+            'billboardId': billboard.id,
+            'values': {
+                key: billboard_cell_value(billboard, key)
+                for key in EXCEL_PREVIEW_VALUE_KEYS
+            },
+        })
+    return rows
+
+
 def build_excel_preview_payload(items):
     """JSON payload for the watchlist live Excel preview."""
     rows = []

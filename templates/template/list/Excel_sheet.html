@@ -73,6 +73,27 @@
     .excel-sheet input:focus {
         background: #fff;
     }
+    .excel-col-picker {
+        position: fixed;
+        inset: 0;
+        background: rgba(17, 24, 39, 0.45);
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1rem;
+    }
+    .excel-col-picker.hidden {
+        display: none;
+    }
+    .excel-col-picker-card {
+        width: 100%;
+        max-width: 28rem;
+        background: #fff;
+        border-radius: 0.75rem;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+        overflow: hidden;
+    }
 </style>
 {% endblock %}
 
@@ -126,6 +147,24 @@
             </div>
         </div>
     </section>
+
+    <div id="excel-col-picker" class="excel-col-picker hidden" role="dialog" aria-modal="true" aria-labelledby="excel-col-picker-title">
+        <div class="excel-col-picker-card" style="direction: rtl;">
+            <div class="px-5 py-4 bg-primary/10 border-b border-primary/20">
+                <h2 id="excel-col-picker-title" class="text-lg font-bold text-dark">افزودن ستون</h2>
+                <p class="text-sm text-gray-600 mt-1">یکی از فیلدهای موجود را انتخاب کنید تا مقدار همان بیلبورد در ستون جدید قرار بگیرد.</p>
+            </div>
+            <div id="excel-col-picker-list" class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-80 overflow-auto"></div>
+            <div class="px-4 py-3 border-t border-gray-200 flex flex-wrap gap-2 justify-between">
+                <button type="button" id="excel-col-picker-blank" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+                    ستون خالی
+                </button>
+                <button type="button" id="excel-col-picker-cancel" class="btn-hover bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg transition duration-300">
+                    انصراف
+                </button>
+            </div>
+        </div>
+    </div>
 
     {{ sheet_data|json_script:"excel-sheet-data" }}
     {% csrf_token %}

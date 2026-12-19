@@ -11,8 +11,10 @@ from django.utils.decorators import method_decorator
 
 from .excel import (
     build_excel_preview_payload,
+    build_excel_source_rows,
     build_excel_workbook_bytes,
     build_sheet_from_items,
+    excel_available_fields,
     excel_column_key,
     excel_form_data,
     normalize_decimal,
@@ -222,6 +224,10 @@ class ExcelEditor(LoginRequiredMixin, View):
             'downloadUrl': reverse('download-excel'),
             'headers': headers,
             'rows': rows,
+            'columnKeys': [value_key for _header, value_key in columns],
+            'rowIds': [item.billboard_id for item in items],
+            'availableFields': excel_available_fields(use_persian_headers),
+            'sourceRows': build_excel_source_rows(items),
         }
         context = {
             'title': 'ویرایش خروجی Excel',

@@ -15,9 +15,11 @@ from addlist.excel import (
     MAX_EXCEL_ROWS,
     billboard_cell_value,
     build_excel_preview_payload,
+    build_excel_source_rows,
     build_excel_workbook_bytes,
     build_sheet_from_items,
     default_columns,
+    excel_available_fields,
     excel_column_catalog,
     excel_column_key,
     excel_form_data,
@@ -143,6 +145,11 @@ class ExcelEditorViewTests(TestCase):
         self.assertEqual(sheet['userId'], self.user.id)
         self.assertTrue(sheet['style'])
         self.assertEqual(sheet['downloadUrl'], reverse('download-excel'))
+        self.assertEqual(sheet['columnKeys'], ['city', 'name', 'address'])
+        self.assertEqual(sheet['rowIds'], [self.bb.id])
+        self.assertTrue(any(field['key'] == 'price' for field in sheet['availableFields']))
+        self.assertEqual(sheet['sourceRows'][0]['values']['price'], '2500')
+        self.assertContains(response, 'excel-col-picker')
 
     def test_editor_empty_list(self):
         ListsModel.objects.filter(user=self.user).delete()
@@ -280,3 +287,10 @@ class ExcelBillboardValueTests(TestCase):
         self.assertEqual(payload['rows'][0]['values']['address'], 'Preview Addr')
         self.assertEqual(payload['defaults']['persian'][0]['header'], 'کد بیلبورد')
         self.assertEqual(payload['defaults']['english'][0]['header'], 'id_code')
+        fields = excel_available_fields(True)
+        self.assertEqual(fields[0]['header'], 'کد بیلبورد')
+        self.assertTrue(any(field['key'] == 'price' for field in fields))
+        english_fields = excel_available_fields(False)
+        self.assertEqual(english_fields[0]['header'], 'id_code')
+        source_rows = build_excel_source_rows([item])
+        self.assertEqual(source_rows[0]['values']['name'], 'Preview Board')
