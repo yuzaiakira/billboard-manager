@@ -9,14 +9,18 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.utils.decorators import method_decorator
 
-from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill, Border, Side, Alignment
-from openpyxl.utils import get_column_letter
-
+from .excel import (
+    build_excel_workbook_bytes,
+    build_sheet_from_items,
+    excel_column_key,
+    excel_form_data,
+    normalize_decimal,
+    parse_excel_download_payload,
+    resolve_excel_columns,
+)
 from .models import ListsModel
 from .forms import PdfExportFieldForm, ExcelExportFieldForm
 from .pdf import PdfImageOptimizer, WatchlistPdfGenerator
-from billboard.utils import billboard_bool_value
 
 logger = logging.getLogger(__name__)
 
@@ -26,23 +30,6 @@ WATCHLIST_SELECT_RELATED = (
     'billboard__city__state',
     'billboard__BillboardFinalPriceModel',
 )
-
-
-def normalize_decimal(value):
-    """
-    Remove trailing zeros from decimal numbers.
-    e.g. 5.000 -> 5, 5.500 -> 5.5, 5.123 -> 5.123
-    """
-    if value is None:
-        return ''
-    try:
-        num = float(value)
-        # Convert to string and remove trailing zeros
-        if num == int(num):
-            return str(int(num))
-        return str(num).rstrip('0').rstrip('.')
-    except (ValueError, TypeError):
-        return value
 
 
 class AddToList(LoginRequiredMixin, View):
@@ -212,169 +199,58 @@ class DownloadPDF(LoginRequiredMixin, View):
         return response
 
 
-class ExportExcel(LoginRequiredMixin, View):
-    model = ListsModel
+@method_decorator(ensure_csrf_cookie, name='dispatch')
+class ExcelEditor(LoginRequiredMixin, View):
+    """Editable spreadsheet preview of the watchlist Excel export."""
 
-    # Map ExcelExportFieldForm field names to (persian_header, variable_header, value_key)
-    _EXCEL_COLUMNS = {
-        'id_code': ('کد بیلبورد', 'id_code', 'id'),
-        'city': ('شهر', 'city', 'city'),
-        'name': ('عنوان بیلبورد', 'name', 'name'),
-        'address': ('آدرس بیلبورد', 'address', 'address'),
-        'description': ('توضیحات بیلبورد', 'description', 'description'),
-        'has_power': ('روشنایی بیلبورد', 'has_power', 'has_power'),
-        'size': ('طول', 'billboard_length', 'billboard_length'),  # size adds two columns
-        'size_width': ('عرض', 'billboard_width', 'billboard_width'),
-        'reservation_date': ('تاریخ رزرو بیلبورد', 'reservation_date', 'reservation_date'),
-        'price': ('قیمت بیلبورد', 'price', 'price'),
-    }
+    http_method_names = ['get']
+    template = 'template/list/Excel_sheet.html'
 
     def get(self, request, *args, **kwargs):
         form = ExcelExportFieldForm(request.GET)
-        initial_data = {f: form.fields[f].initial for f in form.fields}
-        if form.is_valid():
-            data = form.cleaned_data if request.GET else initial_data
-            use_persian_headers = data.get('style', True)
-            columns = self._build_columns_from_form(data, use_persian_headers)
-        else:
-            use_persian_headers = initial_data.get('style', True)
-            columns = self._build_columns_from_form(initial_data, use_persian_headers)
-        if not columns:
-            columns = self._default_columns(use_persian_headers)
+        data = excel_form_data(form, request.GET)
+        columns, use_persian_headers = resolve_excel_columns(data)
+        items = list(_watchlist_qs(request.user))
+        headers, rows = build_sheet_from_items(items, columns)
+        sheet_data = {
+            'userId': request.user.id,
+            'columnKey': excel_column_key(data),
+            'style': use_persian_headers,
+            'downloadUrl': reverse('download-excel'),
+            'headers': headers,
+            'rows': rows,
+        }
+        context = {
+            'title': 'ویرایش خروجی Excel',
+            'sheet_data': sheet_data,
+            'watchlist_url': reverse('WatchList'),
+        }
+        return render(request, self.template, context)
 
-        response = HttpResponse(content_type='application/ms-excel')
-        response['Content-Disposition'] = 'attachment; filename="billboard-list.xlsx"'
 
-        wb = Workbook()
-        ws = wb.active
-        ws.title = "billboard list"
+class DownloadExcel(LoginRequiredMixin, View):
+    """Build an xlsx file from the edited sheet payload. Does not write to the database."""
 
-        headers = [col[0] for col in columns]  # col = (header, value_key)
-        ws.append(headers)
+    http_method_names = ['post']
 
-        items = self.model.objects.filter(user=request.user)
-        for item in items:
-            billboard = item.billboard
-            row = []
-            for _, value_key in columns:
-                if value_key == 'id':
-                    row.append(str(billboard.id))
-                elif value_key == 'city':
-                    row.append(str(billboard.city))
-                elif value_key == 'name':
-                    row.append(billboard.name)
-                elif value_key == 'address':
-                    row.append(billboard.address)
-                elif value_key == 'description':
-                    row.append(billboard.description or '')
-                elif value_key == 'has_power':
-                    row.append(billboard_bool_value(billboard.has_power))
-                elif value_key == 'billboard_length':
-                    row.append(normalize_decimal(billboard.billboard_length))
-                elif value_key == 'billboard_width':
-                    row.append(normalize_decimal(billboard.billboard_width))
-                elif value_key == 'reservation_date':
-                    d = billboard.reservation_date
-                    row.append(f"{d.year}/{d.month:02d}/{d.day:02d}" if d and hasattr(d, 'year') else (str(d) if d else ''))
-                elif value_key == 'price':
-                    row.append(billboard.price or '')
-                else:
-                    row.append('')
-            ws.append(row)
+    def post(self, request, *args, **kwargs):
+        content_type = (request.content_type or '').split(';')[0].strip().lower()
+        if content_type != 'application/json':
+            return HttpResponseBadRequest('JSON payload required')
+        try:
+            payload = json.loads(request.body.decode('utf-8') or '{}')
+        except (TypeError, ValueError, UnicodeDecodeError):
+            return HttpResponseBadRequest('Invalid JSON')
+        try:
+            headers, rows, use_style = parse_excel_download_payload(payload)
+        except ValueError as exc:
+            return HttpResponseBadRequest(str(exc))
 
-        if use_persian_headers:
-            self._apply_persian_style(ws, len(columns), len(items))
-
-        wb.save(response)
-        return response
-
-    def _apply_persian_style(self, ws, num_columns, num_data_rows):
-        """Apply RTL and professional styling when ظاهر فارسی is enabled."""
-        ws.sheet_view.rightToLeft = True
-
-        # Style constants
-        header_fill = PatternFill(start_color="2F5496", end_color="2F5496", fill_type="solid")
-        header_font = Font(name="Tahoma", size=11, bold=True, color="FFFFFF")
-        cell_border = Border(
-            left=Side(style="thin", color="D9D9D9"),
-            right=Side(style="thin", color="D9D9D9"),
-            top=Side(style="thin", color="D9D9D9"),
-            bottom=Side(style="thin", color="D9D9D9"),
+        xlsx_bytes = build_excel_workbook_bytes(headers, rows, use_persian_style=use_style)
+        response = HttpResponse(
+            xlsx_bytes,
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         )
-        data_fill_light = PatternFill(start_color="F2F2F2", end_color="F2F2F2", fill_type="solid")
-        data_fill_white = PatternFill(start_color="FFFFFF", end_color="FFFFFF", fill_type="solid")
-        data_font = Font(name="Tahoma", size=10, color="000000")
-        alignment_rtl = Alignment(horizontal="right", vertical="center", wrap_text=True)
-
-        # Header row (row 1)
-        for col_idx in range(1, num_columns + 1):
-            cell = ws.cell(row=1, column=col_idx)
-            cell.fill = header_fill
-            cell.font = header_font
-            cell.border = cell_border
-            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-
-        # Data rows
-        for row_idx in range(2, num_data_rows + 2):
-            row_fill = data_fill_light if row_idx % 2 == 0 else data_fill_white
-            for col_idx in range(1, num_columns + 1):
-                cell = ws.cell(row=row_idx, column=col_idx)
-                cell.fill = row_fill
-                cell.font = data_font
-                cell.border = cell_border
-                cell.alignment = alignment_rtl
-
-        # Column widths: wider than content for readability (min 14, max 40)
-        for col_idx in range(1, num_columns + 1):
-            col_letter = get_column_letter(col_idx)
-            max_length = 0
-            for row_idx in range(1, min(num_data_rows + 2, 102) + 1):
-                cell = ws.cell(row=row_idx, column=col_idx)
-                val = cell.value
-                if val is not None:
-                    try:
-                        max_length = max(max_length, len(str(val)))
-                    except (TypeError, ValueError):
-                        pass
-            adjusted = min(max(max_length + 2, 14), 40)
-            ws.column_dimensions[col_letter].width = adjusted
-
-    def _build_columns_from_form(self, cleaned_data, use_persian_headers=True):
-        """Build (header, value_key) list from form. Header is Persian or variable name based on style."""
-        columns = []
-        for field_name, (persian_header, variable_header, value_key) in self._EXCEL_COLUMNS.items():
-            if field_name == 'size_width':
-                if cleaned_data.get('size'):
-                    header = persian_header if use_persian_headers else variable_header
-                    columns.append((header, value_key))
-                continue
-            if cleaned_data.get(field_name):
-                header = persian_header if use_persian_headers else variable_header
-                columns.append((header, value_key))
-        return columns
-
-    def _default_columns(self, use_persian_headers=True):
-        """Default columns when all fields are turned off (aligned with the form's initial state)."""
-        if use_persian_headers:
-            return [
-                ('کد بیلبورد', 'id'),
-                ('شهر', 'city'),
-                ('آدرس بیلبورد', 'address'),
-                ('توضیحات بیلبورد', 'description'),
-                ('روشنایی بیلبورد', 'has_power'),
-                ('طول', 'billboard_length'),
-                ('عرض', 'billboard_width'),
-                ('قیمت بیلبورد', 'price'),
-                ('تاریخ رزرو بیلبورد', 'reservation_date'),
-            ]
-        return [
-            ('id_code', 'id'),
-            ('city', 'city'),
-            ('address', 'address'),
-            ('description', 'description'),
-            ('has_power', 'has_power'),
-            ('billboard_length', 'billboard_length'),
-            ('billboard_width', 'billboard_width'),
-            ('price', 'price'),
-            ('reservation_date', 'reservation_date'),
-        ]
+        response['Content-Disposition'] = 'attachment; filename="billboard-list.xlsx"'
+        response['Content-Length'] = str(len(xlsx_bytes))
+        return response

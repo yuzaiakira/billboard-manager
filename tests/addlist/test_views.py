@@ -52,11 +52,22 @@ class AddListViewTests(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(ListsModel.objects.filter(user=self.user).count(), 0)
 
-    def test_export_excel(self):
+    def test_excel_editor_instead_of_direct_download(self):
         ListsModel.objects.create(user=self.user, billboard=self.bb)
         response = self.client.get(reverse('get-excel'))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response['Content-Type'], 'application/ms-excel')
+        self.assertContains(response, 'excel-sheet-table')
+        self.assertNotEqual(response.get('Content-Type', ''), 'application/ms-excel')
+
+    def test_watchlist_excel_form_opens_editor(self):
+        ListsModel.objects.create(user=self.user, billboard=self.bb)
+        response = self.client.get(reverse('WatchList'))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode()
+        self.assertIn('id="excel-options-form"', content)
+        self.assertIn(reverse('get-excel'), content)
+        self.assertIn('ویرایش و خروجی Excel', content)
+        self.assertNotIn('دانلود Excel با تنظیمات بالا', content)
 
     def test_pdf_view(self):
         ListsModel.objects.create(user=self.user, billboard=self.bb)

@@ -1,6 +1,10 @@
 {% extends  'template/home/base.html' %}
 {% load static %}
 
+{% block head %}
+    {{ block.super }}
+{% endblock %}
+
 {% block body %}
     {% block admin_bar %}
         {% include 'template/home/include/admin_bar.html' %}

@@ -1,7 +1,7 @@
 from django.urls import path, include
 
 from account import views
-from addlist.views import WatchList, RemoveList, PrintPDF, DownloadPDF, ExportExcel
+from addlist.views import WatchList, RemoveList, PrintPDF, DownloadPDF, ExcelEditor, DownloadExcel
 
 urlpatterns = [
     path('login/', views.Login.as_view(), name='login'),
@@ -12,7 +12,8 @@ urlpatterns = [
       path('remove-list', RemoveList.as_view(),name='remove-list'),
       path('pdf', PrintPDF.as_view(),name='get-pdf'),
       path('pdf/download', DownloadPDF.as_view(), name='download-pdf'),
-      path('excel', ExportExcel.as_view(),name='get-excel'),
+      path('excel', ExcelEditor.as_view(), name='get-excel'),
+      path('excel/download', DownloadExcel.as_view(), name='download-excel'),
 
     ])),
 ]

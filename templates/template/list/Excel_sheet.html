@@ -1,0 +1,136 @@
+{% extends 'template/home/base_body.html' %}
+{% load static %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block head %}
+<style>
+    .excel-sheet-wrap {
+        overflow: auto;
+        max-height: calc(100vh - 280px);
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        background: #fff;
+    }
+    .excel-sheet {
+        border-collapse: separate;
+        border-spacing: 0;
+        min-width: 100%;
+        direction: rtl;
+    }
+    .excel-sheet th,
+    .excel-sheet td {
+        border-bottom: 1px solid #e5e7eb;
+        border-left: 1px solid #e5e7eb;
+        min-width: 140px;
+        padding: 0;
+        background: #fff;
+    }
+    .excel-sheet thead th {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background: #fff8f0;
+    }
+    .excel-sheet .excel-corner,
+    .excel-sheet .excel-row-head {
+        min-width: 52px;
+        width: 52px;
+        background: #f3f4f6;
+        color: #6b7280;
+        font-size: 12px;
+        text-align: center;
+        font-weight: 600;
+        position: sticky;
+        right: 0;
+        z-index: 1;
+    }
+    .excel-sheet thead .excel-corner {
+        z-index: 3;
+        background: #e5e7eb;
+    }
+    .excel-sheet .excel-col-letter {
+        display: block;
+        font-size: 11px;
+        color: #9ca3af;
+        padding: 4px 8px 0;
+        text-align: center;
+    }
+    .excel-sheet input {
+        width: 100%;
+        border: 0;
+        background: transparent;
+        padding: 10px 12px;
+        outline: none;
+        font-family: inherit;
+        color: #333;
+    }
+    .excel-sheet td.is-selected,
+    .excel-sheet th.is-selected {
+        box-shadow: inset 0 0 0 2px #ff8000;
+        background: #fff8f0;
+    }
+    .excel-sheet input:focus {
+        background: #fff;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+    <section class="hero-bg text-white py-12 md:py-16">
+        <div class="container mx-auto px-4 text-center">
+            <h1 class="text-3xl md:text-4xl font-bold mb-2">{{ title }}</h1>
+            <p class="text-lg text-white/90">جدول را مثل شیت ویرایش کنید، سپس فایل Excel را دانلود کنید. تغییرات در دیتابیس ذخیره نمی‌شود.</p>
+        </div>
+    </section>
+
+    <section class="py-8 bg-light">
+        <div class="container mx-auto px-4">
+            <div id="excel-draft-banner" class="hidden mb-4 rounded-xl border border-primary/20 bg-white px-4 py-3 text-sm text-dark" style="direction: rtl;">
+                پیش‌نویس قبلی این خروجی از مرورگر بازیابی شد. برای برگشت به داده اصلی، «بازنشانی» را بزنید.
+            </div>
+
+            <div class="bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden mb-4" style="direction: rtl;">
+                <div class="px-4 py-4 bg-primary/10 border-b border-primary/20 flex flex-wrap items-center gap-2">
+                    <button type="button" id="excel-add-row" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+                        <i class="fas fa-plus ml-2 text-primary"></i>افزودن ردیف
+                    </button>
+                    <button type="button" id="excel-add-col" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+                        <i class="fas fa-plus ml-2 text-primary"></i>افزودن ستون
+                    </button>
+                    <button type="button" id="excel-del-row" class="btn-hover bg-white border border-gray-200 hover:border-red-400 text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+                        <i class="fas fa-minus ml-2 text-red-500"></i>حذف ردیف
+                    </button>
+                    <button type="button" id="excel-del-col" class="btn-hover bg-white border border-gray-200 hover:border-red-400 text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+                        <i class="fas fa-minus ml-2 text-red-500"></i>حذف ستون
+                    </button>
+                    <button type="button" id="excel-reset" class="btn-hover bg-white border border-gray-200 hover:border-primary text-dark font-medium py-2 px-4 rounded-lg transition duration-300">
+                        <i class="fas fa-undo ml-2 text-primary"></i>بازنشانی
+                    </button>
+                    <div class="flex-1"></div>
+                    <a href="{{ watchlist_url }}" class="btn-hover bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg transition duration-300">
+                        بازگشت به لیست
+                    </a>
+                    <button type="button" id="excel-download" class="btn-hover bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-5 rounded-lg transition duration-300">
+                        <i class="fas fa-file-excel ml-2"></i>دانلود Excel
+                    </button>
+                </div>
+                <p class="px-4 py-2 text-sm text-gray-500">سلول را انتخاب کنید و متن را ویرایش کنید. عنوان ستون‌ها هم قابل تغییر است.</p>
+            </div>
+
+            <div class="excel-sheet-wrap">
+                <table class="excel-sheet" id="excel-sheet-table" aria-label="ویرایشگر Excel">
+                    <thead id="excel-sheet-head"></thead>
+                    <tbody id="excel-sheet-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    {{ sheet_data|json_script:"excel-sheet-data" }}
+    {% csrf_token %}
+{% endblock %}
+
+{% block script %}
+    <script src="{% static 'assets/js/excel-sheet.js' %}"></script>
+{% endblock %}
