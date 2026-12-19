@@ -68,6 +68,22 @@ class AddListViewTests(TestCase):
         self.assertIn(reverse('get-excel'), content)
         self.assertIn('ویرایش و خروجی Excel', content)
         self.assertNotIn('دانلود Excel با تنظیمات بالا', content)
+        self.assertIn('id="excel-preview-table"', content)
+        self.assertIn('id="excel-preview-data"', content)
+        preview = response.context['excel_preview']
+        self.assertEqual(len(preview['rows']), 1)
+        self.assertEqual(preview['rows'][0]['values']['name'], 'Listed')
+        self.assertIn('catalog', preview)
+
+    def test_watchlist_excel_preview_excludes_other_users(self):
+        ListsModel.objects.create(user=self.user, billboard=self.bb)
+        other = make_user(username='preview_other', password='pass12345')
+        other_bb = make_billboard(name='Hidden Preview')
+        ListsModel.objects.create(user=other, billboard=other_bb)
+        response = self.client.get(reverse('WatchList'))
+        names = [row['values']['name'] for row in response.context['excel_preview']['rows']]
+        self.assertEqual(names, ['Listed'])
+        self.assertNotIn('Hidden Preview', response.content.decode())
 
     def test_pdf_view(self):
         ListsModel.objects.create(user=self.user, billboard=self.bb)

@@ -10,6 +10,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.utils.decorators import method_decorator
 
 from .excel import (
+    build_excel_preview_payload,
     build_excel_workbook_bytes,
     build_sheet_from_items,
     excel_column_key,
@@ -72,9 +73,11 @@ class WatchList(LoginRequiredMixin, View):
     context['excel_form'] = ExcelExportFieldForm()
 
     def get(self, request):
-        self.context['object_list'] = self.model.objects.filter(user=request.user).select_related(
+        object_list = self.model.objects.filter(user=request.user).select_related(
             *WATCHLIST_SELECT_RELATED
         )
+        self.context['object_list'] = object_list
+        self.context['excel_preview'] = build_excel_preview_payload(object_list)
         self.context['title'] = "لیست بیلبورد های انتخاب شده"
         # TODO: add only
         return render(request, self.template, self.context)

@@ -14,9 +14,11 @@ from addlist.excel import (
     MAX_EXCEL_COLUMNS,
     MAX_EXCEL_ROWS,
     billboard_cell_value,
+    build_excel_preview_payload,
     build_excel_workbook_bytes,
     build_sheet_from_items,
     default_columns,
+    excel_column_catalog,
     excel_column_key,
     excel_form_data,
     parse_excel_download_payload,
@@ -263,3 +265,18 @@ class ExcelBillboardValueTests(TestCase):
         headers, rows = build_sheet_from_items([item], [('عنوان', 'name')])
         self.assertEqual(headers, ['عنوان'])
         self.assertEqual(rows, [['Cells']])
+
+    def test_preview_payload_includes_catalog_and_all_values(self):
+        bb = make_billboard(name='Preview Board', address='Preview Addr')
+        item = type('Item', (), {'billboard': bb})()
+        payload = build_excel_preview_payload([item])
+        fields = [group['field'] for group in excel_column_catalog()]
+        self.assertEqual(fields[0], 'id_code')
+        self.assertIn('size', fields)
+        size_group = next(group for group in payload['catalog'] if group['field'] == 'size')
+        self.assertEqual(len(size_group['columns']), 2)
+        self.assertEqual(payload['rows'][0]['billboardId'], bb.id)
+        self.assertEqual(payload['rows'][0]['values']['name'], 'Preview Board')
+        self.assertEqual(payload['rows'][0]['values']['address'], 'Preview Addr')
+        self.assertEqual(payload['defaults']['persian'][0]['header'], 'کد بیلبورد')
+        self.assertEqual(payload['defaults']['english'][0]['header'], 'id_code')

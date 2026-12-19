@@ -29,6 +29,19 @@ EXCEL_COLUMNS = {
     'price': ('قیمت بیلبورد', 'price', 'price'),
 }
 
+EXCEL_PREVIEW_VALUE_KEYS = (
+    'id',
+    'city',
+    'name',
+    'address',
+    'description',
+    'has_power',
+    'billboard_length',
+    'billboard_width',
+    'reservation_date',
+    'price',
+)
+
 
 def normalize_decimal(value):
     """
@@ -149,6 +162,58 @@ def build_sheet_from_items(items, columns):
         billboard = item.billboard
         rows.append([billboard_cell_value(billboard, value_key) for _header, value_key in columns])
     return headers, rows
+
+
+def excel_column_catalog():
+    """Column groups keyed by ExcelExportFieldForm field names, for live preview."""
+    catalog = []
+    for field_name, (persian_header, english_header, value_key) in EXCEL_COLUMNS.items():
+        if field_name == 'size_width':
+            continue
+        columns = [{
+            'persian': persian_header,
+            'english': english_header,
+            'key': value_key,
+        }]
+        if field_name == 'size':
+            width_persian, width_english, width_key = EXCEL_COLUMNS['size_width']
+            columns.append({
+                'persian': width_persian,
+                'english': width_english,
+                'key': width_key,
+            })
+        catalog.append({'field': field_name, 'columns': columns})
+    return catalog
+
+
+def _default_preview_columns(use_persian_headers=True):
+    return [
+        {'header': header, 'key': value_key}
+        for header, value_key in default_columns(use_persian_headers)
+    ]
+
+
+def build_excel_preview_payload(items):
+    """JSON payload for the watchlist live Excel preview."""
+    rows = []
+    for item in items:
+        billboard = item.billboard
+        values = {
+            key: billboard_cell_value(billboard, key)
+            for key in EXCEL_PREVIEW_VALUE_KEYS
+        }
+        rows.append({
+            'billboardId': billboard.id,
+            'values': values,
+        })
+    return {
+        'catalog': excel_column_catalog(),
+        'defaults': {
+            'persian': _default_preview_columns(True),
+            'english': _default_preview_columns(False),
+        },
+        'rows': rows,
+    }
 
 
 def sanitize_excel_cell(value):

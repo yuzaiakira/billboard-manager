@@ -32,7 +32,110 @@
         }
 
         tabPdf.addEventListener('click', function() { showTab('pdf'); });
-        tabExcel.addEventListener('click', function() { showTab('excel'); });
+        tabExcel.addEventListener('click', function() {
+            showTab('excel');
+            if (window.WatchlistExcelPreview && window.WatchlistExcelPreview.render) {
+                window.WatchlistExcelPreview.render();
+            }
+        });
+    }
+
+    function initExcelPreview() {
+        var form = document.getElementById('excel-options-form');
+        var dataEl = document.getElementById('excel-preview-data');
+        var head = document.getElementById('excel-preview-head');
+        var body = document.getElementById('excel-preview-body');
+        var wrap = document.getElementById('excel-preview-wrap');
+        var empty = document.getElementById('excel-preview-empty');
+        if (!form || !dataEl || !head || !body || !wrap || !empty) return;
+
+        var payload;
+        try {
+            payload = JSON.parse(dataEl.textContent || '{}');
+        } catch (e) {
+            return;
+        }
+
+        var rows = Array.isArray(payload.rows) ? payload.rows.slice() : [];
+        var catalog = Array.isArray(payload.catalog) ? payload.catalog : [];
+        var defaults = payload.defaults || {};
+
+        function checkboxChecked(name) {
+            var input = form.querySelector('[name="' + name + '"]');
+            return !!(input && input.checked);
+        }
+
+        function selectedColumns() {
+            var usePersian = checkboxChecked('style');
+            var columns = [];
+            catalog.forEach(function(group) {
+                if (!checkboxChecked(group.field)) return;
+                (group.columns || []).forEach(function(column) {
+                    columns.push({
+                        header: usePersian ? column.persian : column.english,
+                        key: column.key
+                    });
+                });
+            });
+            if (!columns.length) {
+                columns = usePersian ? (defaults.persian || []) : (defaults.english || []);
+            }
+            return columns;
+        }
+
+        function render() {
+            var columns = selectedColumns();
+            head.innerHTML = '';
+            body.innerHTML = '';
+
+            if (!rows.length) {
+                wrap.classList.add('hidden');
+                empty.classList.remove('hidden');
+                return;
+            }
+
+            wrap.classList.remove('hidden');
+            empty.classList.add('hidden');
+
+            var headRow = document.createElement('tr');
+            columns.forEach(function(column) {
+                var th = document.createElement('th');
+                th.textContent = column.header;
+                headRow.appendChild(th);
+            });
+            head.appendChild(headRow);
+
+            rows.forEach(function(row) {
+                var tr = document.createElement('tr');
+                var values = row.values || {};
+                columns.forEach(function(column) {
+                    var td = document.createElement('td');
+                    var value = values[column.key];
+                    td.textContent = value == null ? '' : String(value);
+                    td.title = td.textContent;
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        }
+
+        form.addEventListener('change', function(event) {
+            if (event.target && event.target.matches('input[type="checkbox"]')) {
+                render();
+            }
+        });
+
+        document.addEventListener('billboardRemovedFromList', function(event) {
+            var removedId = event.detail && event.detail.id;
+            if (!removedId) return;
+            rows = rows.filter(function(row) {
+                return String(row.billboardId) !== String(removedId);
+            });
+            render();
+        });
+
+        window.WatchlistExcelPreview = { render: render };
+        render();
     }
 
     function initRemoveFromList() {
@@ -91,6 +194,7 @@
     function init() {
         initTabs();
         initRemoveFromList();
+        initExcelPreview();
     }
 
     if (document.readyState === 'loading') {

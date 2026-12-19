@@ -5,6 +5,47 @@
 
 {% block title %}{{ title }}{% endblock %}
 
+{% block head %}
+<style>
+    .excel-preview-wrap {
+        overflow: auto;
+        max-height: 360px;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        background: #fff;
+    }
+    .excel-preview-table {
+        border-collapse: separate;
+        border-spacing: 0;
+        min-width: 100%;
+        direction: rtl;
+        font-size: 0.875rem;
+    }
+    .excel-preview-table th,
+    .excel-preview-table td {
+        border-bottom: 1px solid #e5e7eb;
+        border-left: 1px solid #e5e7eb;
+        padding: 0.65rem 0.85rem;
+        text-align: right;
+        white-space: nowrap;
+        max-width: 280px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .excel-preview-table thead th {
+        position: sticky;
+        top: 0;
+        background: #fff8f0;
+        color: #333;
+        font-weight: 700;
+        z-index: 1;
+    }
+    .excel-preview-table tbody tr:nth-child(even) td {
+        background: #f9fafb;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
     <!-- Hero / Banner Section -->
     <section class="hero-bg text-white py-16 md:py-24">
@@ -31,9 +72,9 @@
             </div>
 
             <!-- Tab panels: only one visible at a time, PDF default -->
-            <div class="max-w-4xl mx-auto">
+            <div class="mx-auto">
                 <!-- PDF options panel (default visible) -->
-                <div id="tab-panel-pdf" role="tabpanel" aria-labelledby="tab-pdf" class="tab-panel bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden" style="direction: rtl;">
+                <div id="tab-panel-pdf" role="tabpanel" aria-labelledby="tab-pdf" class="tab-panel max-w-4xl mx-auto bg-white rounded-xl shadow-md border border-gray-200 overflow-hidden" style="direction: rtl;">
                     <div class="px-6 py-4 bg-primary/10 border-b border-primary/20 flex items-center gap-3">
                         <span class="w-10 h-10 rounded-lg bg-primary flex items-center justify-center text-white">
                             <i class="fas fa-cog"></i>
@@ -68,7 +109,7 @@
                         </span>
                         <div>
                             <h3 class="text-lg font-bold text-dark">تنظیمات خروجی Excel</h3>
-                            <p class="text-sm text-gray-600">ستون‌هایی که می‌خواهید در فایل Excel قرار بگیرند را انتخاب کنید، سپس دکمه «ویرایش و خروجی Excel» را بزنید.</p>
+                            <p class="text-sm text-gray-600">ستون‌ها را انتخاب کنید تا پیش‌نمایش زنده همین‌جا به‌روز شود. برای ویرایش جدول، دکمه «ویرایش و خروجی Excel» را بزنید.</p>
                         </div>
                     </div>
                     <form method="get" action="{% url 'get-excel' %}" id="excel-options-form" class="p-6">
@@ -79,6 +120,21 @@
                                     <span class="text-sm font-medium text-dark">{{ field.label }}</span>
                                 </label>
                             {% endfor %}
+                        </div>
+                        <div class="mt-6">
+                            <div class="flex items-center justify-between gap-3 mb-3">
+                                <h4 class="text-base font-bold text-dark">پیش‌نمایش زنده</h4>
+                                <span class="text-xs text-gray-500">فقط نمایش؛ ویرایش در صفحه بعد انجام می‌شود.</span>
+                            </div>
+                            <div id="excel-preview-empty" class="hidden rounded-xl border border-dashed border-gray-300 bg-gray-50 px-4 py-8 text-center text-sm text-gray-500">
+                                لیست خالی است؛ پس از افزودن بیلبورد، پیش‌نمایش اینجا دیده می‌شود.
+                            </div>
+                            <div class="excel-preview-wrap" id="excel-preview-wrap">
+                                <table class="excel-preview-table" id="excel-preview-table" aria-label="پیش‌نمایش زنده خروجی Excel">
+                                    <thead id="excel-preview-head"></thead>
+                                    <tbody id="excel-preview-body"></tbody>
+                                </table>
+                            </div>
                         </div>
                         <div class="mt-4 flex flex-row-reverse">
                             <button type="submit" form="excel-options-form" class="btn-hover bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-6 rounded-lg transition duration-300">
@@ -149,5 +205,6 @@
 
 {% block script %}
     {% include 'template/home/add_list_ajax.html' %}
+    {{ excel_preview|json_script:"excel-preview-data" }}
     <script src="{% static 'assets/js/billboard-watch-list.js' %}"></script>
 {% endblock %}
