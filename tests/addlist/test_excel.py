@@ -10,6 +10,10 @@ from django.urls import reverse
 from openpyxl import load_workbook
 
 from addlist.excel import (
+    EXCEL_THEME_DARK,
+    EXCEL_THEME_LIGHT,
+    EXCEL_THEME_PRIMARY,
+    EXCEL_THEME_WHITE,
     MAX_EXCEL_CELL_LENGTH,
     MAX_EXCEL_COLUMNS,
     MAX_EXCEL_ROWS,
@@ -38,6 +42,16 @@ XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 def _load_sheet(content):
     workbook = load_workbook(BytesIO(content))
     return workbook.active
+
+
+def _fill_rgb(cell):
+    color = cell.fill.fgColor.rgb or cell.fill.start_color.rgb or ''
+    return str(color)[-6:].upper()
+
+
+def _font_rgb(cell):
+    color = getattr(cell.font.color, 'rgb', None) or ''
+    return str(color)[-6:].upper()
 
 
 class ExcelHelperTests(SimpleTestCase):
@@ -108,7 +122,26 @@ class ExcelHelperTests(SimpleTestCase):
         sheet = _load_sheet(content)
         self.assertEqual(sheet['A1'].value, 'city')
         self.assertEqual(sheet['A2'].value, 'Tehran')
+        self.assertEqual(sheet.title, 'billboard list')
         self.assertFalse(sheet.sheet_view.rightToLeft)
+
+    def test_workbook_bytes_uses_site_theme_when_styled(self):
+        content = build_excel_workbook_bytes(
+            ['شهر', 'آدرس'],
+            [['تهران', 'ولیعصر'], ['مشهد', 'احمدآباد']],
+            use_persian_style=True,
+        )
+        sheet = _load_sheet(content)
+        self.assertEqual(sheet.title, 'لیست بیلبورد')
+        self.assertTrue(sheet.sheet_view.rightToLeft)
+        self.assertEqual(_fill_rgb(sheet['B1']), EXCEL_THEME_PRIMARY)
+        self.assertEqual(_font_rgb(sheet['B1']), EXCEL_THEME_WHITE)
+        self.assertTrue(sheet['A1'].font.bold)
+        self.assertEqual(_fill_rgb(sheet['A2']), EXCEL_THEME_LIGHT)
+        self.assertEqual(_fill_rgb(sheet['A3']), EXCEL_THEME_WHITE)
+        self.assertEqual(_font_rgb(sheet['B2']), EXCEL_THEME_DARK)
+        self.assertEqual(sheet.freeze_panes, 'A2')
+        self.assertEqual(str(sheet.sheet_properties.tabColor.rgb)[-6:].upper(), EXCEL_THEME_PRIMARY)
 
 
 class ExcelEditorViewTests(TestCase):
@@ -221,6 +254,14 @@ class ExcelDownloadViewTests(TestCase):
         self.assertEqual(sheet['B2'].value, 'ویرایش شد')
         self.assertEqual(sheet['A3'].value, 'ستون اضافه')
         self.assertTrue(sheet.sheet_view.rightToLeft)
+        self.assertEqual(sheet.title, 'لیست بیلبورد')
+        self.assertEqual(_fill_rgb(sheet['A1']), EXCEL_THEME_PRIMARY)
+        self.assertEqual(_font_rgb(sheet['A1']), EXCEL_THEME_WHITE)
+        self.assertEqual(_fill_rgb(sheet['A2']), EXCEL_THEME_LIGHT)
+        self.assertEqual(_fill_rgb(sheet['A3']), EXCEL_THEME_WHITE)
+        self.assertEqual(_font_rgb(sheet['A2']), EXCEL_THEME_DARK)
+        self.assertEqual(sheet.freeze_panes, 'A2')
+        self.assertFalse(sheet.sheet_view.showGridLines)
         self.bb.refresh_from_db()
         self.assertEqual(self.bb.name, 'Download Board')
         self.assertEqual(ListsModel.objects.filter(user=self.user).count(), 1)

@@ -293,32 +293,74 @@ def parse_excel_download_payload(payload):
     return clean_headers, clean_rows, use_style
 
 
-def apply_persian_style(ws, num_columns, num_data_rows):
-    """Apply RTL and professional styling when ظاهر فارسی is enabled."""
-    ws.sheet_view.rightToLeft = True
+# Site theme tokens used by the branded Excel export.
+EXCEL_THEME_PRIMARY = 'FF8000'
+EXCEL_THEME_PRIMARY_DARK = 'E67300'
+EXCEL_THEME_LIGHT = 'FFF8F0'
+EXCEL_THEME_DARK = '333333'
+EXCEL_THEME_BORDER = 'E5E7EB'
+EXCEL_THEME_WHITE = 'FFFFFF'
 
-    header_fill = PatternFill(start_color='2F5496', end_color='2F5496', fill_type='solid')
-    header_font = Font(name='Tahoma', size=11, bold=True, color='FFFFFF')
-    cell_border = Border(
-        left=Side(style='thin', color='D9D9D9'),
-        right=Side(style='thin', color='D9D9D9'),
-        top=Side(style='thin', color='D9D9D9'),
-        bottom=Side(style='thin', color='D9D9D9'),
+
+def apply_persian_style(ws, num_columns, num_data_rows):
+    """Apply RTL styling that matches the site orange/cream theme."""
+    ws.sheet_view.rightToLeft = True
+    ws.sheet_view.showGridLines = False
+    ws.freeze_panes = 'A2'
+    ws.sheet_properties.tabColor = EXCEL_THEME_PRIMARY
+    ws.page_setup.orientation = 'landscape'
+    ws.page_setup.fitToPage = True
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.row_dimensions[1].height = 24
+    ws.auto_filter.ref = 'A1:{}{}'.format(
+        get_column_letter(max(num_columns, 1)),
+        max(num_data_rows + 1, 1),
     )
-    data_fill_light = PatternFill(start_color='F2F2F2', end_color='F2F2F2', fill_type='solid')
-    data_fill_white = PatternFill(start_color='FFFFFF', end_color='FFFFFF', fill_type='solid')
-    data_font = Font(name='Tahoma', size=10, color='000000')
+    ws.oddHeader.left.text = 'کانون آگهی و تبلیغات آنتن'
+    ws.oddFooter.right.text = 'صفحه &P از &N'
+
+    header_fill = PatternFill(
+        start_color=EXCEL_THEME_PRIMARY,
+        end_color=EXCEL_THEME_PRIMARY,
+        fill_type='solid',
+    )
+    header_font = Font(name='Tahoma', size=11, bold=True, color=EXCEL_THEME_WHITE)
+    header_border = Border(
+        left=Side(style='thin', color=EXCEL_THEME_PRIMARY_DARK),
+        right=Side(style='thin', color=EXCEL_THEME_PRIMARY_DARK),
+        top=Side(style='thin', color=EXCEL_THEME_PRIMARY_DARK),
+        bottom=Side(style='thin', color=EXCEL_THEME_PRIMARY_DARK),
+    )
+    cell_border = Border(
+        left=Side(style='thin', color=EXCEL_THEME_BORDER),
+        right=Side(style='thin', color=EXCEL_THEME_BORDER),
+        top=Side(style='thin', color=EXCEL_THEME_BORDER),
+        bottom=Side(style='thin', color=EXCEL_THEME_BORDER),
+    )
+    data_fill_light = PatternFill(
+        start_color=EXCEL_THEME_LIGHT,
+        end_color=EXCEL_THEME_LIGHT,
+        fill_type='solid',
+    )
+    data_fill_white = PatternFill(
+        start_color=EXCEL_THEME_WHITE,
+        end_color=EXCEL_THEME_WHITE,
+        fill_type='solid',
+    )
+    data_font = Font(name='Tahoma', size=10, color=EXCEL_THEME_DARK)
     alignment_rtl = Alignment(horizontal='right', vertical='center', wrap_text=True)
 
     for col_idx in range(1, num_columns + 1):
         cell = ws.cell(row=1, column=col_idx)
         cell.fill = header_fill
         cell.font = header_font
-        cell.border = cell_border
+        cell.border = header_border
         cell.alignment = Alignment(horizontal='center', vertical='center', wrap_text=True)
 
     for row_idx in range(2, num_data_rows + 2):
         row_fill = data_fill_light if row_idx % 2 == 0 else data_fill_white
+        ws.row_dimensions[row_idx].height = 20
         for col_idx in range(1, num_columns + 1):
             cell = ws.cell(row=row_idx, column=col_idx)
             cell.fill = row_fill
@@ -345,7 +387,7 @@ def build_excel_workbook_bytes(headers, rows, use_persian_style=True):
     """Write a styled xlsx workbook from edited sheet data."""
     workbook = Workbook()
     worksheet = workbook.active
-    worksheet.title = 'billboard list'
+    worksheet.title = 'لیست بیلبورد' if use_persian_style else 'billboard list'
     worksheet.append(list(headers))
     for row in rows:
         worksheet.append(list(row))
