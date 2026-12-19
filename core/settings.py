@@ -48,7 +48,12 @@ DATABASES = {
 # SECURITY WARNING: don't run with debug turned on in production!
 # DEBUG = False
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
-BASE_SITE_URL = env("BASE_SITE_URL", default="")   
+BASE_SITE_URL = env("BASE_SITE_URL", default="")
+# cPanel mounts this app at /billboard. Apache/Passenger can drop SCRIPT_NAME
+# on Unicode paths (Persian slugs), so reverse() would emit /admin/... instead
+# of /billboard/admin/.... FORCE_SCRIPT_NAME keeps generated URLs prefixed.
+_base_site_prefix = BASE_SITE_URL.rstrip("/")
+FORCE_SCRIPT_NAME = _base_site_prefix if _base_site_prefix.startswith("/") else None
 
 # Application definition
 

@@ -90,7 +90,7 @@ Copy from `sample.env`. Important keys:
 | `DB_HOST`, `DB_PORT` | MySQL host/port (Compose overrides host to `db`) |
 | `DB_ROOT_PASSWORD` | MySQL root password for the Compose `db` service |
 | `WEB_PORT` | Host port for the web app (default `8000`) |
-| `BASE_SITE_URL` | Optional URL prefix (e.g. `/billboard`) |
+| `BASE_SITE_URL` | Optional URL prefix (e.g. `/billboard`). Also sets `FORCE_SCRIPT_NAME` so generated links keep the prefix on Persian slugs. |
 
 ## Features
 

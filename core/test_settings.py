@@ -16,3 +16,9 @@ PASSWORD_HASHERS = [
 
 MEDIA_ROOT = tempfile.mkdtemp(prefix='billboard_test_media_')
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+
+# Keep URL tests independent of a developer's production-like .env prefix.
+BASE_SITE_URL = ''
+FORCE_SCRIPT_NAME = None
+STATIC_URL = '/static/'
+MEDIA_URL = '/upload/'

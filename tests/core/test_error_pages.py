@@ -16,6 +16,13 @@ class Http404ErrorPageTests(TestCase):
         self.assertContains(response, 'یافت نشد', status_code=404)
         self.assertContains(response, reverse('home'), status_code=404)
 
+    def test_unicode_404_uses_themed_template(self):
+        response = self.client.get('/صفحه-ناموجود-xyz-anten-404/')
+        self.assertEqual(response.status_code, 404)
+        self.assertTemplateUsed(response, '404.html')
+        self.assertContains(response, 'صفحه مورد نظر یافت نشد', status_code=404)
+        self.assertContains(response, reverse('home'), status_code=404)
+
 
 class ErrorTemplateRenderTests(TestCase):
     """Render default handlers against our themed templates."""
